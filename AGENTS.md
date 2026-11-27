@@ -32,10 +32,8 @@ create empty commits in repositories without changes.
 ### Sources of truth and scope
 
 - The user's newest direct request has the highest priority.
-- Before every implementation, read `temp/FSCM_Business_Baseline.md` to
-  understand the system context. When work also involves a business rule or
-  contract, read `temp/guideline.md` and the relevant task/SRS documents before
-  changing code. `temp/` is internal context and must never be committed.
+- When work involves a business rule or contract, read the relevant task/SRS
+  documents before changing code. `temp/` is internal context and must never be committed.
 - For cross-platform features, establish the shared contract first: API route,
   DTO, GUID/code identity, authorization, state transition, errors, and side
   effects. The backend is authoritative for business rules; frontend and mobile
@@ -101,32 +99,37 @@ explicitly requests it.
 - Never commit `temp/`, build artifacts, local appsettings, `.env`, database
   dumps, API keys, passwords, or secrets.
 
-### Mandatory migrations and seed data
+### Mandatory migrations
 
 After every implementation with backend or data impact:
 
-The project has exactly one development database. Its connection and secrets are
-configured in the local, Git-ignored appsettings file. Treat that configured
-database as the verified development target: run migrations and the normal
-seeder without requiring additional confirmation, while never printing or
-committing its connection string or secrets. The canonical default password for
-all accounts created by the development seeder is `LogisticsThesis@123`; keep
-the local `SeedData:DefaultPassword` setting synchronized with this value.
+This project has exactly one configured database. The connection in the backend's
+Git-ignored `src/FSCM.API/appsettings.json` is the authoritative migration and
+runtime target, including when its host is remote. Run migrations against that
+database without asking for another local database or additional confirmation.
+Do not override its connection with environment variables, user secrets, or a
+separate test database. Never print or commit connection strings or secrets.
+Do not seed, reset, drop, or replace data as a routine implementation step.
+Business/demo data provisioning is SQL-only and is performed by the user through
+DBeaver. Do not add or run backend seeders, seed CLI commands, admin bootstrap
+commands, startup seed hooks, or role-default repair seeders. Existing applied
+migrations and their required backfills/system reference data remain unchanged;
+do not remove migration history to implement this rule. Test fixtures must remain
+inside test projects and must never be registered in the production API.
 
 1. Create a forward-only migration when the schema changes; never edit an applied
    migration.
 2. Review the migration, snapshot, indexes, FK/unique/check constraints, and
    required data backfills.
-3. Run migrations only against a verified **local/development database**.
-4. Run the normal seeder, verify idempotency, and smoke-test the data/API.
-5. Seed/demo data with natural-language content must be Vietnamese; never log or
-   hard-code secrets. Do not run destructive seed/drop operations against
+3. Run migrations through `AppDbContext` using the database connection in the
+   ignored backend appsettings file. Review pending migrations before applying them.
+4. Smoke-test the data/API. Do not run destructive seed/drop operations against
    production or an unidentified environment.
 
 For frontend-only or mobile-only work with no backend/data impact, still verify
-the contract against the running backend. Migration/seed may only be skipped when
-no local database is configured or the operation could affect non-development
-data; record the reason in the handoff.
+the contract against the running backend. If the configured database cannot be
+reached, report the actual connection or migration failure; do not substitute
+another database or claim the migration passed.
 
 ### Quality gate before commit
 
@@ -163,7 +166,7 @@ git diff
 git diff --cached
 ```
 
-Continue only when tests pass, migrations/seeding (when applicable) pass, the
+Continue only when tests pass, migrations (when applicable) pass, the
 diff is in scope, and no unintended secret, temp file, or artifact exists.
 
 ### Commit, push, and Azure mirroring
@@ -186,6 +189,10 @@ git push -u origin feature/hai-sprint
 
 - Push only to GitHub remote `origin`; **do not push to Azure DevOps**. GitHub
   Actions is responsible for mirroring to Azure DevOps.
+- The workspace documentation repository uses GitHub remote `github` and
+  integration branch `main` (it has no `develop`); its `origin` is Azure DevOps.
+  For root documentation/graph changes, fetch and integrate `github/main`, use
+  the same implementation branch, and push only to `github`.
 - Do not force-push, automatically merge a PR into `develop`/`main`, or create a
   tag/release unless the user explicitly requests it.
 - If a push is rejected, fetch and safely assess divergence/conflicts; never
